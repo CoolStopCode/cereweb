@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neural Network Canvas</title>
+    <title>Neural Network Renderer</title>
 
     <style>
         #canvas {
@@ -15,20 +15,13 @@
 </head>
 <body>
 
-    <canvas id="canvas" width="100" height="100"></canvas>
+    <canvas id="canvas" width="256" height="256"></canvas>
 
     <br>
 
-    <input
-        id="running"
-        type="checkbox"
-        checked
-        onchange="runningTogglePressed(this.checked)"
-    >
+    <button onclick="draw()">Redraw</button>
 
-    <label for="running">Running</label>
-
-    <script type="module" src="./canvas.js"></script>
+    <script type="module" src="./process/process.js"></script>
 
 </body>
 </html>
