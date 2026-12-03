@@ -1,3 +1,32 @@
 <html>
   
 </html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <style>
+        #canvas {
+            outline: 1px solid black;
+            image-rendering: pixelated;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" width="300" height="300"></canvas>
+
+    <input
+        id="running"
+        type="checkbox"
+        checked
+        onclick="runningTogglePressed(this.checked)"
+    >
+
+    <label for="running">Running</label>
+
+    <script src="canvas.js"></script>
+    <script src="draw.js"></script>
+</body>
+</html>
