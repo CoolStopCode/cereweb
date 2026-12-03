@@ -1,27 +1,795 @@
-
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neural Network Renderer</title>
-
+  <head>
+    <title>Cereweb</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <style>
-        #canvas {
-            outline: 1px solid black;
-            image-rendering: pixelated;
-        }
+      body {
+        font-family: monospace;
+        margin: 16px;
+        line-height: 1.5;
+      }
+      fieldset {
+        margin-bottom: 12px;
+        padding: 10px;
+      }
+      label {
+        display: inline-block;
+        margin-right: 12px;
+        margin-bottom: 6px;
+      }
+      button {
+        margin-right: 6px;
+        margin-bottom: 6px;
+        cursor: pointer;
+      }
+      .canvas-row {
+        display: flex;
+        gap: 16px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        margin-bottom: 12px;
+      }
+      canvas {
+        border: 1px solid #000;
+        image-rendering: pixelated;
+      }
+      input[type='number'] {
+        width: 70px;
+      }
+      #status {
+        font-weight: bold;
+      }
     </style>
-</head>
-<body>
+  </head>
+  <body>
+    <h2>Cereweb — Image Neural Network</h2>
 
-    <canvas id="canvas" width="256" height="256"></canvas>
+    <div class="canvas-row">
+      <div>
+        <div><strong>Network Output</strong></div>
+        <canvas id="canvas" width="200" height="200"></canvas>
+      </div>
+      <div>
+        <div><strong>Target Image</strong></div>
+        <canvas id="targetCanvas" width="200" height="200"></canvas>
+      </div>
+    </div>
 
-    <br>
+    <p id="status">Status: Idle | Progress: 0.0%</p>
 
-    <button onclick="draw()">Redraw</button>
+    <fieldset>
+      <legend><strong>1. Target Image & Canvas Size</strong></legend>
+      <label>
+        Load Image:
+        <input type="file" id="imageLoader" accept="image/*" />
+      </label>
+      <label>
+        Width:
+        <input type="number" id="canvasWidth" value="200" min="16" max="1024" />
+      </label>
+      <label>
+        Height:
+        <input
+          type="number"
+          id="canvasHeight"
+          value="200"
+          min="16"
+          max="1024"
+        />
+      </label>
+      <button id="resizeBtn">Apply Size</button>
+      <button id="patternBtn">Load Test Gradient</button>
+    </fieldset>
 
-    <script type="module" src="./process/process.js"></script>
+    <fieldset>
+      <legend><strong>2. Network Architecture</strong></legend>
+      <label>
+        Hidden Layers (comma-separated):
+        <input type="text" id="hiddenLayers" value="16, 16, 16" size="25" />
+      </label>
+      <label>
+        <input type="number" id="frequency" />
+        Frequency
+      </label>
+      <br />
+      <button id="buildNetBtn">Initialize / Reset Network</button>
+      <span id="netInfo"></span>
+    </fieldset>
 
-</body>
+    <fieldset>
+      <legend><strong>3. Training</strong></legend>
+      <label>
+        Learning Rate:
+        <input
+          type="number"
+          id="learningRate"
+          value="0.05"
+          step="0.005"
+          min="0.0001"
+          max="2"
+        />
+      </label>
+      <label>
+        Epochs:
+        <input type="number" id="epochs" value="50" min="1" max="10000" />
+      </label>
+      <label>
+        <input type="checkbox" id="shufflePixels" checked />
+        Shuffle pixels per epoch
+      </label>
+      <label>
+        <input type="checkbox" id="livePreview" checked />
+        Live canvas update while training
+      </label>
+      <br />
+      <button id="trainBtn">Start Training</button>
+      <button id="pauseBtn" disabled>Pause</button>
+      <button id="stopBtn" disabled>Stop</button>
+    </fieldset>
+
+    <fieldset>
+      <legend><strong>4. Generate & Export / Import</strong></legend>
+      <button id="generateBtn">Generate Full Image</button>
+      <button id="exportPngBtn">Export Output PNG</button>
+      <button id="exportJsonBtn">Export Network JSON</button>
+      <label>
+        Import Network JSON:
+        <input type="file" id="jsonLoader" accept=".json,application/json" />
+      </label>
+    </fieldset>
+
+    <script type="module">
+      // ==========================================
+      // Neural Network Core Classes & Functions
+      // ==========================================
+      export function jsonDataToNetwork(jsonData) {
+        const data =
+          typeof jsonData === 'string' ? JSON.parse(jsonData) : jsonData;
+        const neurons = [];
+
+        for (let i = 0; i < data.neurons.length; i++) {
+          const neuronData = data.neurons[i];
+          neurons.push(new Neuron([], neuronData.bias, neuronData.role));
+        }
+
+        for (let i = 0; i < data.neurons.length; i++) {
+          const neuronData = data.neurons[i];
+          for (let j = 0; j < neuronData.connections.length; j++) {
+            const connectionData = neuronData.connections[j];
+            const sourceNeuron = neurons[connectionData.source];
+            neurons[i].connections.push(
+              new Connection(sourceNeuron, connectionData.weight)
+            );
+          }
+        }
+
+        return new NeuralNetwork(neurons);
+      }
+
+      export async function jsonToNetwork(filePath) {
+        const response = await fetch(filePath);
+        const jsonData = await response.json();
+        return jsonDataToNetwork(jsonData);
+      }
+
+      export function networkToJson(network) {
+        const neuronsData = [];
+
+        for (let i = 0; i < network.neurons.length; i++) {
+          const neuron = network.neurons[i];
+          const connectionsData = [];
+
+          for (let j = 0; j < neuron.connections.length; j++) {
+            const connection = neuron.connections[j];
+            const sourceIndex = network.neurons.indexOf(connection.source);
+
+            connectionsData.push({
+              source: sourceIndex,
+              weight: connection.weight,
+            });
+          }
+
+          neuronsData.push({
+            bias: neuron.bias,
+            role: neuron.role,
+            connections: connectionsData,
+          });
+        }
+
+        return JSON.stringify({ neurons: neuronsData }, null, 2);
+      }
+
+      export function layersToNetwork(layer_sizes) {
+        let neurons = [];
+        let previousLayer = [];
+
+        for (let i = 0; i < layer_sizes.length; i++) {
+          let currentLayer = [];
+          let role = i === 0 ? 0 : i === layer_sizes.length - 1 ? 2 : 1;
+
+          for (let j = 0; j < layer_sizes[i]; j++) {
+            let bias = role === 0 ? 0 : (Math.random() * 2 - 1) * 0.5;
+            let connections = [];
+
+            for (let k = 0; k < previousLayer.length; k++) {
+              let weight = (Math.random() * 2 - 1) * 0.5;
+              connections.push(new Connection(previousLayer[k], weight));
+            }
+
+            let neuron = new Neuron(connections, bias, role);
+            neurons.push(neuron);
+            currentLayer.push(neuron);
+          }
+
+          previousLayer = currentLayer;
+        }
+
+        return new NeuralNetwork(neurons);
+      }
+
+      export class NeuralNetwork {
+        constructor(neurons) {
+          this.neurons = neurons;
+        }
+
+        process(inputs) {
+          this.reset();
+
+          let i = 0;
+          for (let neuron of this.neurons) {
+            if (neuron.role === 0) {
+              neuron.output = inputs[i];
+              i++;
+            }
+          }
+
+          let outputs = [];
+          for (const neuron of this.neurons) {
+            if (neuron.role === 2) {
+              outputs.push(neuron.getOutput());
+            }
+          }
+
+          return outputs;
+        }
+
+        reset() {
+          for (let neuron of this.neurons) {
+            neuron.output = null;
+            neuron.sum = 0;
+            neuron.gradient = 0;
+          }
+        }
+
+        train(inputs, expected_outputs, strength) {
+          let network_outputs = this.process(inputs);
+
+          let output_i = 0;
+          for (let i = 0; i < this.neurons.length; i++) {
+            let neuron = this.neurons[i];
+            if (neuron.role === 0 || neuron.role === 1) continue;
+
+            let error = expected_outputs[output_i] - network_outputs[output_i];
+            neuron.gradient = error * neuron.getDerivative();
+            output_i++;
+          }
+
+          for (let i = this.neurons.length - 1; i >= 0; i--) {
+            let neuron = this.neurons[i];
+            if (neuron.role === 0) continue;
+
+            for (let j = 0; j < neuron.connections.length; j++) {
+              let connection = neuron.connections[j];
+              if (connection.source.role === 0) continue;
+              connection.source.gradient += connection.weight * neuron.gradient;
+            }
+
+            if (neuron.role === 2) continue;
+            neuron.gradient *= neuron.getDerivative();
+          }
+
+          for (let i = 0; i < this.neurons.length; i++) {
+            let neuron = this.neurons[i];
+            if (neuron.role === 0) continue;
+
+            for (let j = 0; j < neuron.connections.length; j++) {
+              let connection = neuron.connections[j];
+              connection.weight +=
+                neuron.gradient * strength * connection.source.output;
+            }
+
+            neuron.bias += neuron.gradient * strength;
+          }
+        }
+      }
+
+      export class Neuron {
+        constructor(connections, bias, role) {
+          this.connections = connections;
+          this.bias = bias;
+          this.role = role;
+          this.output = null;
+          this.sum = 0;
+          this.gradient = 0;
+        }
+
+        getOutput() {
+          if (this.output == null) {
+            if (this.role === 0) {
+              return this.output;
+            }
+
+            this.sum = 0;
+            for (const connection of this.connections) {
+              this.sum += connection.getValue();
+            }
+            this.sum += this.bias;
+
+            if (this.role === 1) {
+              this.output = Math.max(0.1 * this.sum, this.sum); // leakyReLu
+            }
+            if (this.role === 2) {
+              this.output = 1 / (1 + Math.exp(-this.sum)); // sigmoid
+            }
+          }
+
+          return this.output;
+        }
+
+        getDerivative() {
+          if (this.role === 0) return 0;
+          if (this.role === 1) return this.sum > 0 ? 1 : 0.1;
+          if (this.role === 2) return this.output * (1 - this.output);
+        }
+      }
+
+      export class Connection {
+        constructor(source, weight) {
+          this.source = source;
+          this.weight = weight;
+        }
+
+        getValue() {
+          return this.source.getOutput() * this.weight;
+        }
+      }
+
+      // ==========================================
+      // Application State & UI Logic
+      // ==========================================
+      const outCanvas = document.getElementById('canvas');
+      const outCtx = outCanvas.getContext('2d');
+      const targetCanvas = document.getElementById('targetCanvas');
+      const targetCtx = targetCanvas.getContext('2d');
+      const statusEl = document.getElementById('status');
+      const netInfoEl = document.getElementById('netInfo');
+
+      const trainBtn = document.getElementById('trainBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const generateBtn = document.getElementById('generateBtn');
+
+      let network = null;
+      let loadedImage = null;
+      let taskState = {
+        mode: 'idle', // 'idle' | 'training' | 'generating'
+        paused: false,
+        rafId: null,
+      };
+
+      // Convert pixel coordinates to normalized inputs [-1, 1]
+      function getInputs(x, y, width, height, frequency) {
+        const nx = (x / (width - 1 || 1)) * 2 - 1;
+        const ny = (y / (height - 1 || 1)) * 2 - 1;
+        return encodeCoords(nx, ny, frequency);
+      }
+
+      function getInputCount() {
+        return network
+          ? network.neurons.filter((n) => n.role === 0).length
+          : 2 + 4 * document.getElementById('frequency').value;
+      }
+
+      function updateStatus(text, percent = null) {
+        if (percent !== null) {
+          statusEl.textContent = `Status: ${text} | Progress: ${percent.toFixed(
+            1
+          )}%`;
+        } else {
+          statusEl.textContent = `Status: ${text}`;
+        }
+      }
+
+      function setControlsRunning(isRunning) {
+        trainBtn.disabled = isRunning;
+        generateBtn.disabled = isRunning;
+        pauseBtn.disabled = !isRunning;
+        stopBtn.disabled = !isRunning;
+        pauseBtn.textContent = 'Pause';
+      }
+
+      // Build or rebuild network from UI inputs
+      function initNetwork() {
+        stopTask();
+        const frequency = document.getElementById('frequency').value;
+        const inputSize = 2 + 4 * frequency;
+        const hiddenStr = document.getElementById('hiddenLayers').value;
+        const hiddenSizes = hiddenStr
+          .split(',')
+          .map((s) => parseInt(s.trim(), 10))
+          .filter((n) => !isNaN(n) && n > 0);
+
+        const layers = [inputSize, ...hiddenSizes, 3];
+        network = layersToNetwork(layers);
+
+        const totalParams = network.neurons.reduce(
+          (acc, n) => acc + (n.role === 0 ? 0 : n.connections.length + 1),
+          0
+        );
+        netInfoEl.textContent = `Layers: [${layers.join(
+          ' -> '
+        )}] (${totalParams} params)`;
+        updateStatus('Network initialized', 0);
+      }
+
+      // Draw a default test pattern onto targetCanvas
+      function drawTestPattern() {
+        const w = targetCanvas.width;
+        const h = targetCanvas.height;
+        const imgData = targetCtx.createImageData(w, h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const nx = x / w;
+            const ny = y / h;
+            const cx = nx - 0.5;
+            const cy = ny - 0.5;
+            const dist = Math.sqrt(cx * cx + cy * cy);
+            imgData.data[idx] = Math.floor(
+              (0.5 + 0.5 * Math.sin(dist * 18)) * 255
+            );
+            imgData.data[idx + 1] = Math.floor(nx * 255);
+            imgData.data[idx + 2] = Math.floor(ny * 255);
+            imgData.data[idx + 3] = 255;
+          }
+        }
+        targetCtx.putImageData(imgData, 0, 0);
+      }
+
+      function redrawTarget() {
+        if (loadedImage) {
+          targetCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+          targetCtx.drawImage(
+            loadedImage,
+            0,
+            0,
+            targetCanvas.width,
+            targetCanvas.height
+          );
+        } else {
+          drawTestPattern();
+        }
+      }
+
+      function stopTask() {
+        if (taskState.rafId) {
+          cancelAnimationFrame(taskState.rafId);
+          taskState.rafId = null;
+        }
+        taskState.mode = 'idle';
+        taskState.paused = false;
+        setControlsRunning(false);
+      }
+
+      function encodeCoords(x, y, frequencies = 6) {
+        const encoded = [x, y];
+        for (let i = 0; i < frequencies; i++) {
+          const freq = Math.pow(2, i) * Math.PI;
+          encoded.push(Math.sin(freq * x));
+          encoded.push(Math.cos(freq * x));
+          encoded.push(Math.sin(freq * y));
+          encoded.push(Math.cos(freq * y));
+        }
+        return encoded;
+      }
+
+      // ==========================================
+      // Non-Blocking Image Generation
+      // ==========================================
+      function startGeneration() {
+        if (!network) initNetwork();
+        stopTask();
+
+        const w = outCanvas.width;
+        const h = outCanvas.height;
+        const totalPixels = w * h;
+        const frequency = document.getElementById('frequency').value;
+        const imgData = outCtx.createImageData(w, h);
+        let pixelIndex = 0;
+
+        taskState.mode = 'generating';
+        setControlsRunning(true);
+
+        function step() {
+          if (taskState.mode !== 'generating') return;
+          if (taskState.paused) {
+            taskState.rafId = requestAnimationFrame(step);
+            return;
+          }
+
+          // Work for up to 12ms per frame to maintain ~60fps UI responsiveness
+          const deadline = performance.now() + 12;
+
+          while (pixelIndex < totalPixels && performance.now() < deadline) {
+            const x = pixelIndex % w;
+            const y = (pixelIndex / w) | 0;
+
+            const inputs = getInputs(x, y, w, h, frequency);
+            const [r, g, b] = network.process(inputs);
+
+            const dataIdx = pixelIndex * 4;
+            imgData.data[dataIdx] = Math.round(r * 255);
+            imgData.data[dataIdx + 1] = Math.round(g * 255);
+            imgData.data[dataIdx + 2] = Math.round(b * 255);
+            imgData.data[dataIdx + 3] = 255;
+
+            pixelIndex++;
+          }
+
+          outCtx.putImageData(imgData, 0, 0);
+          const pct = (pixelIndex / totalPixels) * 100;
+          updateStatus('Generating...', pct);
+
+          if (pixelIndex < totalPixels) {
+            taskState.rafId = requestAnimationFrame(step);
+          } else {
+            stopTask();
+            updateStatus('Generation complete', 100);
+          }
+        }
+
+        taskState.rafId = requestAnimationFrame(step);
+      }
+
+      // ==========================================
+      // Non-Blocking Image Training
+      // ==========================================
+      function startTraining() {
+        if (!network) initNetwork();
+        stopTask();
+
+        const w = targetCanvas.width;
+        const h = targetCanvas.height;
+        outCanvas.width = w;
+        outCanvas.height = h;
+
+        const totalPixels = w * h;
+        const totalEpochs = Math.max(
+          1,
+          parseInt(document.getElementById('epochs').value, 10) || 1
+        );
+        const lr =
+          parseFloat(document.getElementById('learningRate').value) || 0.05;
+        const doShuffle = document.getElementById('shufflePixels').checked;
+        const livePreview = document.getElementById('livePreview').checked;
+        const frequency = getInputCount();
+
+        const targetData = targetCtx.getImageData(0, 0, w, h).data;
+        const outImgData = outCtx.getImageData(0, 0, w, h);
+
+        // Precompute pixel index array for fast shuffling
+        const indices = new Uint32Array(totalPixels);
+        for (let i = 0; i < totalPixels; i++) indices[i] = i;
+
+        function shuffleIndices() {
+          for (let i = totalPixels - 1; i > 0; i--) {
+            const j = (Math.random() * (i + 1)) | 0;
+            const tmp = indices[i];
+            indices[i] = indices[j];
+            indices[j] = tmp;
+          }
+        }
+
+        if (doShuffle) shuffleIndices();
+
+        let currentEpoch = 0;
+        let stepInEpoch = 0;
+        const totalSteps = totalEpochs * totalPixels;
+
+        taskState.mode = 'training';
+        setControlsRunning(true);
+
+        let batchSize = 64;
+
+        function trainStep() {
+          if (taskState.mode !== 'training') return;
+          if (taskState.paused) {
+            taskState.rafId = requestAnimationFrame(trainStep);
+            return;
+          }
+
+          const outNeurons = network.neurons.filter((n) => n.role === 2);
+          const out0 = outNeurons[0];
+          const out1 = outNeurons[1];
+          const out2 = outNeurons[2];
+          const outBytes = outImgData.data;
+          const expected = [0, 0, 0];
+
+          // Budget ~12ms of computation per animation frame
+          const deadline = performance.now() + 14.5;
+
+          while (currentEpoch < totalEpochs && performance.now() < deadline) {
+            // Batch 512 pixels per performance.now() check to eliminate timer overhead
+            const batchStart = performance.now();
+            const batchEnd = Math.min(stepInEpoch + batchSize, totalPixels);
+
+            for (; stepInEpoch < batchEnd; stepInEpoch++) {
+              const pIdx = indices[stepInEpoch];
+              const x = pIdx % w;
+              const y = (pIdx / w) | 0;
+              const dataIdx = pIdx * 4;
+
+              expected[0] = targetData[dataIdx] / 255;
+              expected[1] = targetData[dataIdx + 1] / 255;
+              expected[2] = targetData[dataIdx + 2] / 255;
+
+              const inputs = getInputs(x, y, w, h, frequency);
+              network.train(inputs, expected, lr);
+
+              if (livePreview) {
+                outBytes[dataIdx] = (out0.output * 255 + 0.5) | 0;
+                outBytes[dataIdx + 1] = (out1.output * 255 + 0.5) | 0;
+                outBytes[dataIdx + 2] = (out2.output * 255 + 0.5) | 0;
+                outBytes[dataIdx + 3] = 255;
+              }
+            }
+
+            const batchTime = performance.now() - batchStart;
+            if (batchTime > 1.5 && batchSize > 1) {
+              batchSize = Math.max(1, (batchSize * 0.5) | 0);
+            } else if (batchTime < 0.5 && batchSize < 8192) {
+              batchSize = Math.min(8192, batchSize * 2);
+            }
+
+            if (stepInEpoch >= totalPixels) {
+              stepInEpoch = 0;
+              currentEpoch++;
+              if (doShuffle && currentEpoch < totalEpochs) {
+                shuffleIndices();
+              }
+            }
+          }
+
+          if (livePreview) {
+            outCtx.putImageData(outImgData, 0, 0);
+          }
+
+          const completedSteps = currentEpoch * totalPixels + stepInEpoch;
+          const pct = (completedSteps / totalSteps) * 100;
+          updateStatus(
+            `Training (Epoch ${Math.min(
+              currentEpoch + 1,
+              totalEpochs
+            )}/${totalEpochs})`,
+            pct
+          );
+
+          if (currentEpoch < totalEpochs) {
+            taskState.rafId = requestAnimationFrame(trainStep);
+          } else {
+            stopTask();
+            updateStatus('Training complete! Rendering final pass...', 100);
+            startGeneration();
+          }
+        }
+
+        taskState.rafId = requestAnimationFrame(trainStep);
+      }
+
+      // ==========================================
+      // Event Listeners
+      // ==========================================
+      document
+        .getElementById('buildNetBtn')
+        .addEventListener('click', initNetwork);
+
+      document.getElementById('resizeBtn').addEventListener('click', () => {
+        stopTask();
+        const w = Math.max(
+          16,
+          parseInt(document.getElementById('canvasWidth').value, 10) || 200
+        );
+        const h = Math.max(
+          16,
+          parseInt(document.getElementById('canvasHeight').value, 10) || 200
+        );
+        outCanvas.width = w;
+        outCanvas.height = h;
+        targetCanvas.width = w;
+        targetCanvas.height = h;
+        redrawTarget();
+        updateStatus(`Resized canvases to ${w}x${h}`, 0);
+      });
+
+      document.getElementById('patternBtn').addEventListener('click', () => {
+        loadedImage = null;
+        drawTestPattern();
+        updateStatus('Loaded test gradient pattern', 0);
+      });
+
+      document.getElementById('imageLoader').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const img = new Image();
+        img.onload = () => {
+          loadedImage = img;
+          redrawTarget();
+          updateStatus(`Loaded image: ${file.name}`, 0);
+        };
+        img.src = URL.createObjectURL(file);
+      });
+
+      trainBtn.addEventListener('click', startTraining);
+      generateBtn.addEventListener('click', startGeneration);
+
+      pauseBtn.addEventListener('click', () => {
+        if (taskState.mode === 'idle') return;
+        taskState.paused = !taskState.paused;
+        pauseBtn.textContent = taskState.paused ? 'Resume' : 'Pause';
+        if (taskState.paused) {
+          statusEl.textContent += ' [PAUSED]';
+        }
+      });
+
+      stopBtn.addEventListener('click', () => {
+        stopTask();
+        updateStatus('Stopped by user');
+      });
+
+      document.getElementById('exportPngBtn').addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = 'cereweb-output.png';
+        link.href = outCanvas.toDataURL('image/png');
+        link.click();
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        if (!network) return;
+        const jsonStr = networkToJson(network);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const link = document.createElement('a');
+        link.download = 'cereweb-network.json';
+        link.href = URL.createObjectURL(blob);
+        link.click();
+      });
+
+      document.getElementById('jsonLoader').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        stopTask();
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          try {
+            network = jsonDataToNetwork(event.target.result);
+            const layers = [];
+            const inputs = network.neurons.filter((n) => n.role === 0).length;
+            const outputs = network.neurons.filter((n) => n.role === 2).length;
+            const hidden = network.neurons.filter((n) => n.role === 1).length;
+            document.getElementById('frequency').value = inputs / 4 - 2;
+            netInfoEl.textContent = `Imported Network (${inputs} in, ${hidden} hidden, ${outputs} out)`;
+            updateStatus(`Imported ${file.name}`, 0);
+          } catch (err) {
+            alert('Invalid network JSON file: ' + err.message);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // Initialize default state on load
+      drawTestPattern();
+      initNetwork();
+    </script>
+  </body>
 </html>

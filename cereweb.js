@@ -198,7 +198,7 @@ export async function jsonToNetwork(filePath) {
         return this.sum > 0 ? 1 : 0.1; // leakyReLu
       }
       if (this.role === 2) {
-        return Math.exp(-this.sum) / Math.pow(1 + Math.exp(-this.sum), 2); // sigmoid
+        return this.output * (1 - this.output); // sigmoid
       }
     }
   }
