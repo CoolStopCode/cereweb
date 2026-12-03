@@ -1,27 +1,68 @@
-class NeuralNetwork {
-    constructor(jsonInput) {
-      const config =
-        typeof jsonInput === 'string' ? JSON.parse(jsonInput) : jsonInput;
+export async function jsonToNetwork(jsonPath) {
+    const jsonData = await loadJSON(jsonPath);
+    const data = typeof jsonData === 'string' ? JSON.parse(jsonData) : jsonData;
+    const neurons = [];
   
-      load(config);
+    // Push neurons
+    for (let i = 0; i < data.neurons.length; i++) {
+      const neuronData = data.neurons[i];
+      neurons.push(new Neuron([], neuronData.bias, neuronData.role));
     }
   
-    load(config) {
-      this.nodes = structuredClone(config.nodes);
+    // Link connections
+    for (let i = 0; i < data.neurons.length; i++) {
+      const neuronData = data.neurons[i];
+      for (let j = 0; j < neuronData.connections.length; j++) {
+        const connectionData = neuronData.connections[j];
+        const sourceNeuron = neurons[connectionData.source];
+        neurons[i].connections.push(
+          new Connection(sourceNeuron, connectionData.weight)
+        );
+      }
+    }
+  
+    return new NeuralNetwork(neurons);
+  }
+  
+  async function loadJSON(filePath) {
+    const response = await fetch(filePath);
+    return await response.json();
+  }
+  
+  export class NeuralNetwork {
+    constructor(neurons) {
+      this.neurons = neurons;
     }
   
     process(inputs) {
-      reset();
+      this.reset();
+  
+      let i = 0;
+      for (let neuron of this.neurons) {
+        if (neuron.role === 0) {
+          neuron.output = inputs[i];
+          i++;
+        }
+      }
+  
+      let outputs = [];
+      for (const neuron of this.neurons) {
+        if (neuron.role === 2) {
+          outputs.push(neuron.getOutput());
+        }
+      }
+  
+      return outputs;
     }
   
     reset() {
-      for (node in this.nodes) {
-        node.output = null;
+      for (let neuron of this.neurons) {
+        neuron.output = null;
       }
     }
   }
   
-  class Neuron {
+  export class Neuron {
     constructor(connections, bias, role) {
       this.connections = connections;
       this.bias = bias;
@@ -30,17 +71,17 @@ class NeuralNetwork {
     }
   
     getOutput() {
-      if (this.output == null && this.role != 0) {
+      if (this.output == null && this.role !== 0) {
         let sum = 0;
-        for (const connection in this.connections) {
+        for (const connection of this.connections) {
           sum += connection.getValue();
         }
         sum += this.bias;
   
-        if (this.role == 1) {
+        if (this.role === 1) {
           this.output = leakyReLu(sum);
         }
-        if (this.role == 2) {
+        if (this.role === 2) {
           this.output = sigmoid(sum);
         }
       }
@@ -49,7 +90,7 @@ class NeuralNetwork {
     }
   }
   
-  class Connection {
+  export class Connection {
     constructor(source, weight) {
       this.source = source;
       this.weight = weight;
@@ -65,6 +106,6 @@ class NeuralNetwork {
   }
   
   function sigmoid(x) {
-    return 1 / (1 + Math.pow(e, -1 * x));
+    return 1 / (1 + Math.exp(-x));
   }
   

@@ -1,11 +1,10 @@
-<html>
-  
-</html>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Network Canvas</title>
 
     <style>
         #canvas {
@@ -15,18 +14,21 @@
     </style>
 </head>
 <body>
-    <canvas id="canvas" width="300" height="300"></canvas>
+
+    <canvas id="canvas" width="100" height="100"></canvas>
+
+    <br>
 
     <input
         id="running"
         type="checkbox"
         checked
-        onclick="runningTogglePressed(this.checked)"
+        onchange="runningTogglePressed(this.checked)"
     >
 
     <label for="running">Running</label>
 
-    <script src="canvas.js"></script>
-    <script src="draw.js"></script>
+    <script type="module" src="./canvas.js"></script>
+
 </body>
 </html>
