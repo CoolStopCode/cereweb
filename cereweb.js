@@ -105,6 +105,7 @@ const activations = [
     },
   },
 ];
+
 export function layersToNetwork(layerSizes, hiddenActivation = Activation.SIREN, outputActivation = Activation.SIGMOID) {
   const layers = [];
   let previousLayer = [];
@@ -207,32 +208,32 @@ export class NeuralNetwork {
     const inputLayer = this.layers[0];
     const middleLayers = this.layers.slice(1, -1)
     const outputLayer = this.layers[this.layers.length - 1];
-    const propegationLayers = middleLayers.concat(outputLayer)
+    const propegationLayers = [...middleLayers, outputLayer]
 
     for (let i = 0; i < outputLayer.length; i++) { // Calculate output gradients
-      const neuron = outputLayer[i]
+      const neuron = outputLayer[i];
       let error = expected_outputs[i] - network_outputs[i];
-      neuron.gradient = error
+      neuron.gradient = error;
     }
 
     for (let i = propegationLayers.length - 1; i >= 0; i--) { // Calculate other neuron gradients
-      const layer = propegationLayers[i]
+      const layer = propegationLayers[i];
       for (let j = 0; j < layer.length; j++) {
-        const neuron = layer[j]
+        const neuron = layer[j];
         neuron.gradient *= neuron.derivative(neuron.sum);
         for (let k = 0; k < neuron.connections.length; k++) {
-          const connection = neuron.connections[k]
-          connection.source.gradient += connection.weight * neuron.gradient
+          const connection = neuron.connections[k];
+          connection.source.gradient += connection.weight * neuron.gradient;
         }
       }
     }
 
     for (let i = 0; i < propegationLayers.length; i++) { // Adjust network
-      const layer = propegationLayers[i]
+      const layer = propegationLayers[i];
       for (let j = 0; j < layer.length; j++) {
-        const neuron = layer[j]
+        const neuron = layer[j];
         for (let k = 0; k < neuron.connections.length; k++) {
-          const connection = neuron.connections[k]
+          const connection = neuron.connections[k];
           connection.weight += neuron.gradient * connection.source.output * strength;
         }
         neuron.bias += neuron.gradient * strength;

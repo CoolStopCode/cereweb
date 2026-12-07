@@ -320,7 +320,7 @@
 
         const layers = [inputSize, ...hiddenSizes, 3];
 
-        network = layersToNetwork(layers);
+        network = layersToNetwork(layers, Activation.RELU, Activation.SIGMOID);
 
         const totalParameters = network.layers.reduce(
           (total, layer) =>
@@ -644,7 +644,7 @@
               const inputs = getPixelInputs(x, y, width, height, frequency);
 
               // Train the network on this pixel.
-              network.train(inputs, expected, learningRate, Activation.RELU, Activation.SIGMOID);
+              network.train(inputs, expected, learningRate);
 
               // Update the output image if live preview is enabled.
               if (livePreview) {
