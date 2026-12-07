@@ -1,889 +1,769 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cereweb</title>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cereweb</title>
 
-  <style>
-    body {
-      font-family: monospace;
-      margin: 16px;
-      line-height: 1.5;
-    }
+    <style>
+      body {
+        font-family: monospace;
+        margin: 16px;
+        line-height: 1.5;
+      }
 
-    fieldset {
-      margin-bottom: 12px;
-      padding: 10px;
-    }
+      fieldset {
+        margin-bottom: 12px;
+        padding: 10px;
+      }
 
-    label {
-      display: inline-block;
-      margin-right: 12px;
-      margin-bottom: 6px;
-    }
+      label {
+        display: inline-block;
+        margin-right: 12px;
+        margin-bottom: 6px;
+      }
 
-    button {
-      margin-right: 6px;
-      margin-bottom: 6px;
-      cursor: pointer;
-    }
+      button {
+        margin-right: 6px;
+        margin-bottom: 6px;
+        cursor: pointer;
+      }
 
-    .canvas-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      gap: 16px;
-      margin-bottom: 12px;
-    }
+      .canvas-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 12px;
+      }
 
-    canvas {
-      border: 1px solid #000;
-      image-rendering: pixelated;
-    }
+      canvas {
+        border: 1px solid #000;
+        image-rendering: pixelated;
+      }
 
-    input[type="number"] {
-      width: 70px;
-    }
+      input[type="number"] {
+        width: 70px;
+      }
 
-    #status {
-      font-weight: bold;
-    }
-  </style>
-</head>
+      #status {
+        font-weight: bold;
+      }
+    </style>
+  </head>
 
-<body>
+  <body>
+    <h2>Cereweb — Image Neural Network</h2>
 
-  <h2>Cereweb — Image Neural Network</h2>
+    <div class="canvas-row">
+      <div>
+        <div><strong>Network Output</strong></div>
+        <canvas id="canvas" width="200" height="200"></canvas>
+      </div>
 
-  <div class="canvas-row">
-    <div>
-      <div><strong>Network Output</strong></div>
-      <canvas id="canvas" width="200" height="200"></canvas>
+      <div>
+        <div><strong>Target Image</strong></div>
+        <canvas id="targetCanvas" width="200" height="200"></canvas>
+      </div>
     </div>
 
-    <div>
-      <div><strong>Target Image</strong></div>
-      <canvas id="targetCanvas" width="200" height="200"></canvas>
-    </div>
-  </div>
+    <p id="status">Status: Idle | Progress: 0.0%</p>
 
-  <p id="status">Status: Idle | Progress: 0.0%</p>
+    <fieldset>
+      <legend><strong>1. Target Image & Canvas Size</strong></legend>
 
-  <fieldset>
-    <legend><strong>1. Target Image & Canvas Size</strong></legend>
+      <label>
+        Load Image:
+        <input type="file" id="imageLoader" accept="image/*" />
+      </label>
 
-    <label>
-      Load Image:
-      <input type="file" id="imageLoader" accept="image/*" />
-    </label>
+      <label>
+        Width:
+        <input type="number" id="canvasWidth" value="200" min="16" max="1024" />
+      </label>
 
-    <label>
-      Width:
-      <input type="number" id="canvasWidth" value="200" min="16" max="1024" />
-    </label>
+      <label>
+        Height:
+        <input
+          type="number"
+          id="canvasHeight"
+          value="200"
+          min="16"
+          max="1024"
+        />
+      </label>
 
-    <label>
-      Height:
-      <input type="number" id="canvasHeight" value="200" min="16" max="1024" />
-    </label>
+      <button id="resizeBtn">Apply Size</button>
+      <button id="patternBtn">Load Test Gradient</button>
+    </fieldset>
 
-    <button id="resizeBtn">Apply Size</button>
-    <button id="patternBtn">Load Test Gradient</button>
-  </fieldset>
+    <fieldset>
+      <legend><strong>2. Network Architecture</strong></legend>
 
-  <fieldset>
-    <legend><strong>2. Network Architecture</strong></legend>
+      <label>
+        Hidden Layers (comma-separated):
+        <input type="text" id="hiddenLayers" value="16, 16, 16" size="25" />
+      </label>
 
-    <label>
-      Hidden Layers (comma-separated):
-      <input type="text" id="hiddenLayers" value="16, 16, 16" size="25" />
-    </label>
+      <label>
+        <input type="number" id="frequency" value="4" min="0" max="32" />
+        Frequency
+      </label>
 
-    <label>
-      <input type="number" id="frequency" value="4" min="0" max="32" />
-      Frequency
-    </label>
+      <br />
 
-    <br />
+      <button id="buildNetBtn">Initialize / Reset Network</button>
+      <span id="netInfo"></span>
+    </fieldset>
 
-    <button id="buildNetBtn">Initialize / Reset Network</button>
-    <span id="netInfo"></span>
-  </fieldset>
+    <fieldset>
+      <legend><strong>3. Training</strong></legend>
 
-  <fieldset>
-    <legend><strong>3. Training</strong></legend>
+      <label>
+        Learning Rate:
+        <input
+          type="number"
+          id="learningRate"
+          value="0.005"
+          min="0.0001"
+          max="0.1"
+        />
+      </label>
 
-    <label>
-      Learning Rate:
-      <input
-        type="number"
-        id="learningRate"
-        value="0.005"
-        min="0.0001"
-        max="0.1"
-      />
-    </label>
+      <label>
+        Epochs:
+        <input type="number" id="epochs" value="50" min="1" max="10000" />
+      </label>
 
-    <label>
-      Epochs:
-      <input type="number" id="epochs" value="50" min="1" max="10000" />
-    </label>
+      <label>
+        <input type="checkbox" id="shufflePixels" checked />
+        Shuffle pixels per epoch
+      </label>
 
-    <label>
-      <input type="checkbox" id="shufflePixels" checked />
-      Shuffle pixels per epoch
-    </label>
+      <label>
+        <input type="checkbox" id="livePreview" checked />
+        Live canvas update while training
+      </label>
 
-    <label>
-      <input type="checkbox" id="livePreview" checked />
-      Live canvas update while training
-    </label>
+      <br />
 
-    <br />
+      <button id="trainBtn">Start Training</button>
+      <button id="pauseBtn" disabled>Pause</button>
+      <button id="stopBtn" disabled>Stop</button>
+    </fieldset>
 
-    <button id="trainBtn">Start Training</button>
-    <button id="pauseBtn" disabled>Pause</button>
-    <button id="stopBtn" disabled>Stop</button>
-  </fieldset>
+    <fieldset>
+      <legend><strong>4. Generate & Export</strong></legend>
 
-  <fieldset>
-    <legend><strong>4. Generate & Export</strong></legend>
+      <button id="generateBtn">Generate Full Image</button>
+      <button id="exportPngBtn">Export Output PNG</button>
+    </fieldset>
 
-    <button id="generateBtn">Generate Full Image</button>
-    <button id="exportPngBtn">Export Output PNG</button>
-  </fieldset>
+    <script type="module">
+      import { layersToNetwork, Role, Activation } from "./cereweb.js";
 
-  <script type="module">
-    import { layersToNetwork } from './cereweb.js';
+      // ============================================================
+      // CONFIGURATION
+      // ============================================================
 
-    // ============================================================
-    // CONFIGURATION
-    // ============================================================
+      const CONFIG = {
+        generationFrameBudget: 12,
+        trainingFrameBudget: 14.5,
 
-    const CONFIG = {
-      generationFrameBudget: 12,
-      trainingFrameBudget: 14.5,
+        initialBatchSize: 64,
+        minBatchSize: 1,
+        maxBatchSize: 8192,
 
-      initialBatchSize: 64,
-      minBatchSize: 1,
-      maxBatchSize: 8192,
+        slowBatchThreshold: 1.5,
+        fastBatchThreshold: 0.5,
+      };
 
-      slowBatchThreshold: 1.5,
-      fastBatchThreshold: 0.5,
-    };
+      // ============================================================
+      // DOM REFERENCES
+      // ============================================================
 
+      const $ = (id) => document.getElementById(id);
 
-    // ============================================================
-    // DOM REFERENCES
-    // ============================================================
+      const ui = {
+        outputCanvas: $("canvas"),
+        targetCanvas: $("targetCanvas"),
 
-    const $ = (id) => document.getElementById(id);
+        status: $("status"),
+        networkInfo: $("netInfo"),
 
-    const ui = {
-      outputCanvas: $('canvas'),
-      targetCanvas: $('targetCanvas'),
+        imageLoader: $("imageLoader"),
 
-      status: $('status'),
-      networkInfo: $('netInfo'),
+        canvasWidth: $("canvasWidth"),
+        canvasHeight: $("canvasHeight"),
+        resizeButton: $("resizeBtn"),
+        patternButton: $("patternBtn"),
 
-      imageLoader: $('imageLoader'),
+        hiddenLayers: $("hiddenLayers"),
+        frequency: $("frequency"),
+        buildNetworkButton: $("buildNetBtn"),
 
-      canvasWidth: $('canvasWidth'),
-      canvasHeight: $('canvasHeight'),
-      resizeButton: $('resizeBtn'),
-      patternButton: $('patternBtn'),
+        learningRate: $("learningRate"),
+        epochs: $("epochs"),
+        shufflePixels: $("shufflePixels"),
+        livePreview: $("livePreview"),
 
-      hiddenLayers: $('hiddenLayers'),
-      frequency: $('frequency'),
-      buildNetworkButton: $('buildNetBtn'),
+        trainButton: $("trainBtn"),
+        pauseButton: $("pauseBtn"),
+        stopButton: $("stopBtn"),
+        generateButton: $("generateBtn"),
+        exportPngButton: $("exportPngBtn"),
+      };
 
-      learningRate: $('learningRate'),
-      epochs: $('epochs'),
-      shufflePixels: $('shufflePixels'),
-      livePreview: $('livePreview'),
+      const outputContext = ui.outputCanvas.getContext("2d");
+      const targetContext = ui.targetCanvas.getContext("2d");
 
-      trainButton: $('trainBtn'),
-      pauseButton: $('pauseBtn'),
-      stopButton: $('stopBtn'),
-      generateButton: $('generateBtn'),
-      exportPngButton: $('exportPngBtn'),
-    };
+      // ============================================================
+      // APPLICATION STATE
+      // ============================================================
 
-    const outputContext = ui.outputCanvas.getContext('2d');
-    const targetContext = ui.targetCanvas.getContext('2d');
+      let network = null;
+      let loadedImage = null;
 
+      const task = {
+        mode: "idle",
+        paused: false,
+        animationFrame: null,
+      };
 
-    // ============================================================
-    // APPLICATION STATE
-    // ============================================================
+      // ============================================================
+      // GENERAL UTILITIES
+      // ============================================================
 
-    let network = null;
-    let loadedImage = null;
-
-    const task = {
-      mode: 'idle',
-      paused: false,
-      animationFrame: null,
-    };
-
-
-    // ============================================================
-    // GENERAL UTILITIES
-    // ============================================================
-
-    function getFrequency() {
-      return parseInt(ui.frequency.value, 10) || 0;
-    }
-
-
-    function updateStatus(message, progress = null) {
-      if (progress === null) {
-        ui.status.textContent = `Status: ${message}`;
-        return;
+      function getFrequency() {
+        return parseInt(ui.frequency.value, 10) || 0;
       }
 
-      ui.status.textContent =
-        `Status: ${message} | Progress: ${progress.toFixed(1)}%`;
-    }
-
-
-    function setControlsRunning(running) {
-      ui.trainButton.disabled = running;
-      ui.generateButton.disabled = running;
-
-      ui.pauseButton.disabled = !running;
-      ui.stopButton.disabled = !running;
-
-      ui.pauseButton.textContent = 'Pause';
-    }
-
-
-    function scheduleFrame(callback) {
-      task.animationFrame = requestAnimationFrame(callback);
-    }
-
-
-    function stopTask() {
-      if (task.animationFrame !== null) {
-        cancelAnimationFrame(task.animationFrame);
-        task.animationFrame = null;
-      }
-
-      task.mode = 'idle';
-      task.paused = false;
-
-      setControlsRunning(false);
-    }
-
-
-    // ============================================================
-    // COORDINATE ENCODING
-    // ============================================================
-
-    function encodeCoordinates(x, y, frequency = 6) {
-      const inputs = [x, y];
-
-      for (let i = 0; i < frequency; i++) {
-        const freq = Math.pow(2, i) * Math.PI;
-
-        inputs.push(
-          Math.sin(freq * x),
-          Math.cos(freq * x),
-          Math.sin(freq * y),
-          Math.cos(freq * y)
-        );
-      }
-
-      return inputs;
-    }
-
-
-    function getPixelInputs(x, y, width, height, frequency) {
-      const normalizedX = (x / (width - 1 || 1)) * 2 - 1;
-      const normalizedY = (y / (height - 1 || 1)) * 2 - 1;
-
-      return encodeCoordinates(
-        normalizedX,
-        normalizedY,
-        frequency
-      );
-    }
-
-
-    // ============================================================
-    // NETWORK INITIALIZATION
-    // ============================================================
-
-    function initializeNetwork() {
-      stopTask();
-
-      const frequency = getFrequency();
-      const inputSize = 2 + 4 * frequency;
-
-      const hiddenSizes = ui.hiddenLayers.value
-        .split(',')
-        .map((size) => parseInt(size.trim(), 10))
-        .filter((size) => !isNaN(size) && size > 0);
-
-      const layers = [inputSize, ...hiddenSizes, 3];
-
-      network = layersToNetwork(layers);
-
-      const totalParameters = network.neurons.reduce(
-        (total, neuron) => {
-          if (neuron.role === 0) return total;
-
-          return total + neuron.connections.length + 1;
-        },
-        0
-      );
-
-      ui.networkInfo.textContent =
-        `Layers: [${layers.join(' -> ')}] (${totalParameters} params)`;
-
-      updateStatus('Network initialized', 0);
-    }
-
-
-    // ============================================================
-    // TARGET IMAGE MANAGEMENT
-    // ============================================================
-
-    function drawTestPattern() {
-      const width = ui.targetCanvas.width;
-      const height = ui.targetCanvas.height;
-
-      const imageData = targetContext.createImageData(width, height);
-      const pixels = imageData.data;
-
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const index = (y * width + x) * 4;
-
-          const nx = x / width;
-          const ny = y / height;
-
-          const cx = nx - 0.5;
-          const cy = ny - 0.5;
-
-          const distance = Math.sqrt(cx * cx + cy * cy);
-
-          pixels[index] = Math.floor(
-            (0.5 + 0.5 * Math.sin(distance * 18)) * 255
-          );
-
-          pixels[index + 1] = Math.floor(nx * 255);
-          pixels[index + 2] = Math.floor(ny * 255);
-          pixels[index + 3] = 255;
+      function updateStatus(message, progress = null) {
+        if (progress === null) {
+          ui.status.textContent = `Status: ${message}`;
+          return;
         }
+
+        ui.status.textContent = `Status: ${message} | Progress: ${progress.toFixed(
+          1
+        )}%`;
       }
 
-      targetContext.putImageData(imageData, 0, 0);
-    }
+      function setControlsRunning(running) {
+        ui.trainButton.disabled = running;
+        ui.generateButton.disabled = running;
 
+        ui.pauseButton.disabled = !running;
+        ui.stopButton.disabled = !running;
 
-    function redrawTarget() {
-      const width = ui.targetCanvas.width;
-      const height = ui.targetCanvas.height;
-
-      if (!loadedImage) {
-        drawTestPattern();
-        return;
+        ui.pauseButton.textContent = "Pause";
       }
 
-      targetContext.clearRect(0, 0, width, height);
+      function scheduleFrame(callback) {
+        task.animationFrame = requestAnimationFrame(callback);
+      }
 
-      targetContext.drawImage(
-        loadedImage,
-        0,
-        0,
-        width,
-        height
-      );
-    }
+      function stopTask() {
+        if (task.animationFrame !== null) {
+          cancelAnimationFrame(task.animationFrame);
+          task.animationFrame = null;
+        }
 
+        task.mode = "idle";
+        task.paused = false;
 
-    function resizeCanvases() {
-      stopTask();
+        setControlsRunning(false);
+      }
 
-      const width = Math.max(
-        16,
-        parseInt(ui.canvasWidth.value, 10) || 200
-      );
+      // ============================================================
+      // COORDINATE ENCODING
+      // ============================================================
 
-      const height = Math.max(
-        16,
-        parseInt(ui.canvasHeight.value, 10) || 200
-      );
+      function encodeCoordinates(x, y, frequency = 6) {
+        const inputs = [x, y];
 
-      ui.outputCanvas.width = width;
-      ui.outputCanvas.height = height;
+        for (let i = 0; i < frequency; i++) {
+          const freq = Math.pow(2, i) * Math.PI;
 
-      ui.targetCanvas.width = width;
-      ui.targetCanvas.height = height;
+          inputs.push(
+            Math.sin(freq * x),
+            Math.cos(freq * x),
+            Math.sin(freq * y),
+            Math.cos(freq * y)
+          );
+        }
 
-      redrawTarget();
+        return inputs;
+      }
 
-      updateStatus(`Resized canvases to ${width}x${height}`, 0);
-    }
+      function getPixelInputs(x, y, width, height, frequency) {
+        const normalizedX = (x / (width - 1 || 1)) * 2 - 1;
+        const normalizedY = (y / (height - 1 || 1)) * 2 - 1;
 
+        return encodeCoordinates(normalizedX, normalizedY, frequency);
+      }
 
-    function loadTestPattern() {
-      loadedImage = null;
+      // ============================================================
+      // NETWORK INITIALIZATION
+      // ============================================================
 
-      drawTestPattern();
+      function initializeNetwork() {
+        stopTask();
 
-      updateStatus('Loaded test gradient pattern', 0);
-    }
+        const frequency = getFrequency();
+        const inputSize = 2 + 4 * frequency;
 
+        const hiddenSizes = ui.hiddenLayers.value
+          .split(",")
+          .map((size) => parseInt(size.trim(), 10))
+          .filter((size) => !isNaN(size) && size > 0);
 
-    function loadTargetImage(event) {
-      const file = event.target.files[0];
+        const layers = [inputSize, ...hiddenSizes, 3];
 
-      if (!file) return;
+        network = layersToNetwork(layers);
 
-      const image = new Image();
+        const totalParameters = network.layers.reduce(
+          (total, layer) =>
+            total +
+            layer.reduce(
+              (t, neuron) =>
+                neuron.role === Role.INPUT
+                  ? t
+                  : t + neuron.connections.length + 1,
+              0
+            ),
+          0
+        );
+        ui.networkInfo.textContent = `Layers: [${layers.join(
+          " -> "
+        )}] (${totalParameters} params)`;
 
-      image.onload = () => {
-        loadedImage = image;
+        updateStatus("Network initialized", 0);
+      }
+
+      // ============================================================
+      // TARGET IMAGE MANAGEMENT
+      // ============================================================
+
+      function drawTestPattern() {
+        const width = ui.targetCanvas.width;
+        const height = ui.targetCanvas.height;
+
+        const imageData = targetContext.createImageData(width, height);
+        const pixels = imageData.data;
+
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const index = (y * width + x) * 4;
+
+            const nx = x / width;
+            const ny = y / height;
+
+            const cx = nx - 0.5;
+            const cy = ny - 0.5;
+
+            const distance = Math.sqrt(cx * cx + cy * cy);
+
+            pixels[index] = Math.floor(
+              (0.5 + 0.5 * Math.sin(distance * 18)) * 255
+            );
+
+            pixels[index + 1] = Math.floor(nx * 255);
+            pixels[index + 2] = Math.floor(ny * 255);
+            pixels[index + 3] = 255;
+          }
+        }
+
+        targetContext.putImageData(imageData, 0, 0);
+      }
+
+      function redrawTarget() {
+        const width = ui.targetCanvas.width;
+        const height = ui.targetCanvas.height;
+
+        if (!loadedImage) {
+          drawTestPattern();
+          return;
+        }
+
+        targetContext.clearRect(0, 0, width, height);
+
+        targetContext.drawImage(loadedImage, 0, 0, width, height);
+      }
+
+      function resizeCanvases() {
+        stopTask();
+
+        const width = Math.max(16, parseInt(ui.canvasWidth.value, 10) || 200);
+
+        const height = Math.max(16, parseInt(ui.canvasHeight.value, 10) || 200);
+
+        ui.outputCanvas.width = width;
+        ui.outputCanvas.height = height;
+
+        ui.targetCanvas.width = width;
+        ui.targetCanvas.height = height;
 
         redrawTarget();
 
-        updateStatus(`Loaded image: ${file.name}`, 0);
-      };
+        updateStatus(`Resized canvases to ${width}x${height}`, 0);
+      }
 
-      image.src = URL.createObjectURL(file);
-    }
+      function loadTestPattern() {
+        loadedImage = null;
 
+        drawTestPattern();
 
-    // ============================================================
-    // IMAGE GENERATION
-    // ============================================================
+        updateStatus("Loaded test gradient pattern", 0);
+      }
 
-    function startGeneration() {
-      if (!network) initializeNetwork();
+      function loadTargetImage(event) {
+        const file = event.target.files[0];
 
-      stopTask();
+        if (!file) return;
 
-      const width = ui.outputCanvas.width;
-      const height = ui.outputCanvas.height;
+        const image = new Image();
 
-      const totalPixels = width * height;
-      const frequency = getFrequency();
+        image.onload = () => {
+          loadedImage = image;
 
-      const imageData = outputContext.createImageData(
-        width,
-        height
-      );
+          redrawTarget();
 
-      const pixels = imageData.data;
+          updateStatus(`Loaded image: ${file.name}`, 0);
+        };
 
-      let pixelIndex = 0;
+        image.src = URL.createObjectURL(file);
+      }
 
-      task.mode = 'generating';
+      // ============================================================
+      // IMAGE GENERATION
+      // ============================================================
 
-      setControlsRunning(true);
-
-
-      function generateFrame() {
-        if (task.mode !== 'generating') return;
-
-        if (task.paused) {
-          scheduleFrame(generateFrame);
-          return;
-        }
-
-        const deadline =
-          performance.now() + CONFIG.generationFrameBudget;
-
-        // Generate pixels until the current frame's time budget expires.
-        while (
-          pixelIndex < totalPixels &&
-          performance.now() < deadline
-        ) {
-          const x = pixelIndex % width;
-          const y = (pixelIndex / width) | 0;
-
-          const inputs = getPixelInputs(
-            x,
-            y,
-            width,
-            height,
-            frequency
-          );
-
-          const [r, g, b] = network.process(inputs);
-
-          const index = pixelIndex * 4;
-
-          pixels[index] = Math.round(r * 255);
-          pixels[index + 1] = Math.round(g * 255);
-          pixels[index + 2] = Math.round(b * 255);
-          pixels[index + 3] = 255;
-
-          pixelIndex++;
-        }
-
-        outputContext.putImageData(imageData, 0, 0);
-
-        const progress = (pixelIndex / totalPixels) * 100;
-
-        updateStatus('Generating...', progress);
-
-        if (pixelIndex < totalPixels) {
-          scheduleFrame(generateFrame);
-          return;
-        }
+      function startGeneration() {
+        if (!network) initializeNetwork();
 
         stopTask();
 
-        updateStatus('Generation complete', 100);
-      }
+        const width = ui.outputCanvas.width;
+        const height = ui.outputCanvas.height;
 
-      scheduleFrame(generateFrame);
-    }
+        const totalPixels = width * height;
+        const frequency = getFrequency();
 
+        const imageData = outputContext.createImageData(width, height);
 
-    // ============================================================
-    // TRAINING UTILITIES
-    // ============================================================
+        const pixels = imageData.data;
 
-    function createPixelIndices(totalPixels) {
-      const indices = new Uint32Array(totalPixels);
+        let pixelIndex = 0;
 
-      for (let i = 0; i < totalPixels; i++) {
-        indices[i] = i;
-      }
+        task.mode = "generating";
 
-      return indices;
-    }
+        setControlsRunning(true);
 
+        function generateFrame() {
+          if (task.mode !== "generating") return;
 
-    function shuffleIndices(indices) {
-      for (let i = indices.length - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
+          if (task.paused) {
+            scheduleFrame(generateFrame);
+            return;
+          }
 
-        const temp = indices[i];
+          const deadline = performance.now() + CONFIG.generationFrameBudget;
 
-        indices[i] = indices[j];
-        indices[j] = temp;
-      }
-    }
-
-
-    function adjustBatchSize(batchSize, duration) {
-      if (
-        duration > CONFIG.slowBatchThreshold &&
-        batchSize > CONFIG.minBatchSize
-      ) {
-        return Math.max(1, (batchSize * 0.5) | 0);
-      }
-
-      if (
-        duration < CONFIG.fastBatchThreshold &&
-        batchSize < CONFIG.maxBatchSize
-      ) {
-        return Math.min(
-          CONFIG.maxBatchSize,
-          batchSize * 2
-        );
-      }
-
-      return batchSize;
-    }
-
-
-    // ============================================================
-    // IMAGE TRAINING
-    // ============================================================
-
-    function startTraining() {
-      if (!network) initializeNetwork();
-
-      stopTask();
-
-      const width = ui.targetCanvas.width;
-      const height = ui.targetCanvas.height;
-
-      // Keep output dimensions synchronized with the target.
-      ui.outputCanvas.width = width;
-      ui.outputCanvas.height = height;
-
-      const totalPixels = width * height;
-
-      const totalEpochs = Math.max(
-        1,
-        parseInt(ui.epochs.value, 10) || 1
-      );
-
-      const learningRate =
-        parseFloat(ui.learningRate.value) || 0.05;
-
-      const shouldShuffle = ui.shufflePixels.checked;
-      const livePreview = ui.livePreview.checked;
-
-      const frequency = getFrequency();
-
-      const targetPixels = targetContext.getImageData(
-        0,
-        0,
-        width,
-        height
-      ).data;
-
-      const outputImage = outputContext.getImageData(
-        0,
-        0,
-        width,
-        height
-      );
-
-      const outputPixels = outputImage.data;
-
-      // Create a reusable list of pixel indices.
-      const indices = createPixelIndices(totalPixels);
-
-      if (shouldShuffle) {
-        shuffleIndices(indices);
-      }
-
-      let currentEpoch = 0;
-      let stepInEpoch = 0;
-
-      let batchSize = CONFIG.initialBatchSize;
-
-      const totalSteps = totalEpochs * totalPixels;
-
-      task.mode = 'training';
-
-      setControlsRunning(true);
-
-
-      function trainFrame() {
-        if (task.mode !== 'training') return;
-
-        if (task.paused) {
-          scheduleFrame(trainFrame);
-          return;
-        }
-
-        const outputNeurons = network.neurons.filter(
-          (neuron) => neuron.role === 2
-        );
-
-        const [redNeuron, greenNeuron, blueNeuron] = outputNeurons;
-
-        const expected = [0, 0, 0];
-
-        const deadline =
-          performance.now() + CONFIG.trainingFrameBudget;
-
-
-        // Process training batches within the current frame budget.
-        while (
-          currentEpoch < totalEpochs &&
-          performance.now() < deadline
-        ) {
-          const batchStart = performance.now();
-
-          const batchEnd = Math.min(
-            stepInEpoch + batchSize,
-            totalPixels
-          );
-
-          for (; stepInEpoch < batchEnd; stepInEpoch++) {
-            const pixelIndex = indices[stepInEpoch];
-
+          // Generate pixels until the current frame's time budget expires.
+          while (pixelIndex < totalPixels && performance.now() < deadline) {
             const x = pixelIndex % width;
             const y = (pixelIndex / width) | 0;
 
+            const inputs = getPixelInputs(x, y, width, height, frequency);
+
+            const [r, g, b] = network.process(inputs);
+
             const index = pixelIndex * 4;
 
-            // Read the target pixel's RGB values.
-            expected[0] = targetPixels[index] / 255;
-            expected[1] = targetPixels[index + 1] / 255;
-            expected[2] = targetPixels[index + 2] / 255;
+            pixels[index] = Math.round(r * 255);
+            pixels[index + 1] = Math.round(g * 255);
+            pixels[index + 2] = Math.round(b * 255);
+            pixels[index + 3] = 255;
 
-            const inputs = getPixelInputs(
-              x,
-              y,
-              width,
-              height,
-              frequency
-            );
-
-            // Train the network on this pixel.
-            network.train(inputs, expected, learningRate);
-
-            // Update the output image if live preview is enabled.
-            if (livePreview) {
-              outputPixels[index] =
-                (redNeuron.output * 255 + 0.5) | 0;
-
-              outputPixels[index + 1] =
-                (greenNeuron.output * 255 + 0.5) | 0;
-
-              outputPixels[index + 2] =
-                (blueNeuron.output * 255 + 0.5) | 0;
-
-              outputPixels[index + 3] = 255;
-            }
+            pixelIndex++;
           }
 
-          // Automatically adjust batch size based on processing time.
-          const batchDuration =
-            performance.now() - batchStart;
+          outputContext.putImageData(imageData, 0, 0);
 
-          batchSize = adjustBatchSize(
-            batchSize,
-            batchDuration
-          );
+          const progress = (pixelIndex / totalPixels) * 100;
 
-          // Finish the current epoch.
-          if (stepInEpoch >= totalPixels) {
-            stepInEpoch = 0;
-            currentEpoch++;
+          updateStatus("Generating...", progress);
 
-            if (
-              shouldShuffle &&
-              currentEpoch < totalEpochs
-            ) {
-              shuffleIndices(indices);
-            }
+          if (pixelIndex < totalPixels) {
+            scheduleFrame(generateFrame);
+            return;
           }
+
+          stopTask();
+
+          updateStatus("Generation complete", 100);
         }
 
+        scheduleFrame(generateFrame);
+      }
 
-        // Display the current training preview.
-        if (livePreview) {
-          outputContext.putImageData(outputImage, 0, 0);
+      // ============================================================
+      // TRAINING UTILITIES
+      // ============================================================
+
+      function createPixelIndices(totalPixels) {
+        const indices = new Uint32Array(totalPixels);
+
+        for (let i = 0; i < totalPixels; i++) {
+          indices[i] = i;
         }
 
-        // Calculate overall training progress.
-        const completedSteps =
-          currentEpoch * totalPixels + stepInEpoch;
+        return indices;
+      }
 
-        const progress =
-          (completedSteps / totalSteps) * 100;
+      function shuffleIndices(indices) {
+        for (let i = indices.length - 1; i > 0; i--) {
+          const j = (Math.random() * (i + 1)) | 0;
 
-        const displayedEpoch = Math.min(
-          currentEpoch + 1,
-          totalEpochs
-        );
+          const temp = indices[i];
 
-        updateStatus(
-          `Training (Epoch ${displayedEpoch}/${totalEpochs})`,
-          progress
-        );
-
-
-        // Continue training or generate the final image.
-        if (currentEpoch < totalEpochs) {
-          scheduleFrame(trainFrame);
-          return;
+          indices[i] = indices[j];
+          indices[j] = temp;
         }
+      }
+
+      function adjustBatchSize(batchSize, duration) {
+        if (
+          duration > CONFIG.slowBatchThreshold &&
+          batchSize > CONFIG.minBatchSize
+        ) {
+          return Math.max(1, (batchSize * 0.5) | 0);
+        }
+
+        if (
+          duration < CONFIG.fastBatchThreshold &&
+          batchSize < CONFIG.maxBatchSize
+        ) {
+          return Math.min(CONFIG.maxBatchSize, batchSize * 2);
+        }
+
+        return batchSize;
+      }
+
+      // ============================================================
+      // IMAGE TRAINING
+      // ============================================================
+
+      function startTraining() {
+        if (!network) initializeNetwork();
 
         stopTask();
 
-        updateStatus(
-          'Training complete! Rendering final pass...',
-          100
-        );
+        const width = ui.targetCanvas.width;
+        const height = ui.targetCanvas.height;
 
-        startGeneration();
+        // Keep output dimensions synchronized with the target.
+        ui.outputCanvas.width = width;
+        ui.outputCanvas.height = height;
+
+        const totalPixels = width * height;
+
+        const totalEpochs = Math.max(1, parseInt(ui.epochs.value, 10) || 1);
+
+        const learningRate = parseFloat(ui.learningRate.value) || 0.05;
+
+        const shouldShuffle = ui.shufflePixels.checked;
+        const livePreview = ui.livePreview.checked;
+
+        const frequency = getFrequency();
+
+        const targetPixels = targetContext.getImageData(
+          0,
+          0,
+          width,
+          height
+        ).data;
+
+        const outputImage = outputContext.getImageData(0, 0, width, height);
+
+        const outputPixels = outputImage.data;
+
+        // Create a reusable list of pixel indices.
+        const indices = createPixelIndices(totalPixels);
+
+        if (shouldShuffle) {
+          shuffleIndices(indices);
+        }
+
+        let currentEpoch = 0;
+        let stepInEpoch = 0;
+
+        let batchSize = CONFIG.initialBatchSize;
+
+        const totalSteps = totalEpochs * totalPixels;
+
+        task.mode = "training";
+
+        setControlsRunning(true);
+
+        function trainFrame() {
+          if (task.mode !== "training") return;
+          if (task.paused) {
+            scheduleFrame(trainFrame);
+            return;
+          }
+
+          const outputNeurons = network.layers[network.layers.length - 1];
+
+          const [redNeuron, greenNeuron, blueNeuron] = outputNeurons;
+
+          const expected = [0, 0, 0];
+
+          const deadline = performance.now() + CONFIG.trainingFrameBudget;
+
+          // Process training batches within the current frame budget.
+          while (currentEpoch < totalEpochs && performance.now() < deadline) {
+            const batchStart = performance.now();
+
+            const batchEnd = Math.min(stepInEpoch + batchSize, totalPixels);
+
+            for (; stepInEpoch < batchEnd; stepInEpoch++) {
+              const pixelIndex = indices[stepInEpoch];
+
+              const x = pixelIndex % width;
+              const y = (pixelIndex / width) | 0;
+
+              const index = pixelIndex * 4;
+
+              // Read the target pixel's RGB values.
+              expected[0] = targetPixels[index] / 255;
+              expected[1] = targetPixels[index + 1] / 255;
+              expected[2] = targetPixels[index + 2] / 255;
+
+              const inputs = getPixelInputs(x, y, width, height, frequency);
+
+              // Train the network on this pixel.
+              network.train(inputs, expected, learningRate, Activation.RELU, Activation.SIGMOID);
+
+              // Update the output image if live preview is enabled.
+              if (livePreview) {
+                outputPixels[index] = (redNeuron.output * 255 + 0.5) | 0;
+
+                outputPixels[index + 1] = (greenNeuron.output * 255 + 0.5) | 0;
+
+                outputPixels[index + 2] = (blueNeuron.output * 255 + 0.5) | 0;
+
+                outputPixels[index + 3] = 255;
+              }
+            }
+
+            // Automatically adjust batch size based on processing time.
+            const batchDuration = performance.now() - batchStart;
+
+            batchSize = adjustBatchSize(batchSize, batchDuration);
+
+            // Finish the current epoch.
+            if (stepInEpoch >= totalPixels) {
+              stepInEpoch = 0;
+              currentEpoch++;
+
+              if (shouldShuffle && currentEpoch < totalEpochs) {
+                shuffleIndices(indices);
+              }
+            }
+          }
+
+          // Display the current training preview.
+          if (livePreview) {
+            outputContext.putImageData(outputImage, 0, 0);
+          }
+
+          // Calculate overall training progress.
+          const completedSteps = currentEpoch * totalPixels + stepInEpoch;
+
+          const progress = (completedSteps / totalSteps) * 100;
+
+          const displayedEpoch = Math.min(currentEpoch + 1, totalEpochs);
+
+          updateStatus(
+            `Training (Epoch ${displayedEpoch}/${totalEpochs})`,
+            progress
+          );
+
+          // Continue training or generate the final image.
+          if (currentEpoch < totalEpochs) {
+            scheduleFrame(trainFrame);
+            return;
+          }
+
+          stopTask();
+
+          updateStatus("Training complete! Rendering final pass...", 100);
+
+          startGeneration();
+        }
+
+        scheduleFrame(trainFrame);
       }
 
-      scheduleFrame(trainFrame);
-    }
+      // ============================================================
+      // PNG EXPORT
+      // ============================================================
 
+      function exportOutputPng() {
+        const link = document.createElement("a");
 
-    // ============================================================
-    // PNG EXPORT
-    // ============================================================
+        link.download = "cereweb-output.png";
+        link.href = ui.outputCanvas.toDataURL("image/png");
 
-    function exportOutputPng() {
-      const link = document.createElement('a');
-
-      link.download = 'cereweb-output.png';
-      link.href = ui.outputCanvas.toDataURL('image/png');
-
-      link.click();
-    }
-
-
-    // ============================================================
-    // EVENT LISTENERS
-    // ============================================================
-
-    ui.buildNetworkButton.addEventListener(
-      'click',
-      initializeNetwork
-    );
-
-    ui.resizeButton.addEventListener(
-      'click',
-      resizeCanvases
-    );
-
-    ui.patternButton.addEventListener(
-      'click',
-      loadTestPattern
-    );
-
-    ui.imageLoader.addEventListener(
-      'change',
-      loadTargetImage
-    );
-
-    ui.trainButton.addEventListener(
-      'click',
-      startTraining
-    );
-
-    ui.generateButton.addEventListener(
-      'click',
-      startGeneration
-    );
-
-    ui.exportPngButton.addEventListener(
-      'click',
-      exportOutputPng
-    );
-
-
-    // Pause and resume the current task.
-    ui.pauseButton.addEventListener('click', () => {
-      if (task.mode === 'idle') return;
-
-      task.paused = !task.paused;
-
-      ui.pauseButton.textContent = task.paused
-        ? 'Resume'
-        : 'Pause';
-
-      if (task.paused) {
-        ui.status.textContent += ' [PAUSED]';
+        link.click();
       }
-    });
 
+      // ============================================================
+      // EVENT LISTENERS
+      // ============================================================
 
-    // Stop the current task.
-    ui.stopButton.addEventListener('click', () => {
-      stopTask();
+      ui.buildNetworkButton.addEventListener("click", initializeNetwork);
 
-      updateStatus('Stopped by user');
-    });
+      ui.resizeButton.addEventListener("click", resizeCanvases);
 
+      ui.patternButton.addEventListener("click", loadTestPattern);
 
-    // ============================================================
-    // INITIALIZATION
-    // ============================================================
+      ui.imageLoader.addEventListener("change", loadTargetImage);
 
-    drawTestPattern();
-    initializeNetwork();
+      ui.trainButton.addEventListener("click", startTraining);
 
-  </script>
+      ui.generateButton.addEventListener("click", startGeneration);
 
-</body>
+      ui.exportPngButton.addEventListener("click", exportOutputPng);
+
+      // Pause and resume the current task.
+      ui.pauseButton.addEventListener("click", () => {
+        if (task.mode === "idle") return;
+
+        task.paused = !task.paused;
+
+        ui.pauseButton.textContent = task.paused ? "Resume" : "Pause";
+
+        if (task.paused) {
+          ui.status.textContent += " [PAUSED]";
+        }
+      });
+
+      // Stop the current task.
+      ui.stopButton.addEventListener("click", () => {
+        stopTask();
+
+        updateStatus("Stopped by user");
+      });
+
+      // ============================================================
+      // INITIALIZATION
+      // ============================================================
+
+      drawTestPattern();
+      initializeNetwork();
+    </script>
+  </body>
 </html>

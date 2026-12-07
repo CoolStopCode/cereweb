@@ -1,10 +1,10 @@
-const Role = {
+export const Role = {
   INPUT: 0,
   HIDDEN: 1,
   OUTPUT: 2,
 };
 
-const Activation = {
+export const Activation = {
   LINEAR: 0,
   SIGMOID: 1,
   TANH: 2,
@@ -105,10 +105,11 @@ const activations = [
     },
   },
 ];
-
-export function layersToNetwork(layerSizes) {
-  const neurons = [];
+export function layersToNetwork(layerSizes, hiddenActivation = Activation.SIREN, outputActivation = Activation.SIGMOID) {
+  const layers = [];
   let previousLayer = [];
+
+  const isSiren = hiddenActivation === Activation.SIREN;
 
   for (let layerIndex = 0; layerIndex < layerSizes.length; layerIndex++) {
     const currentLayer = [];
@@ -120,15 +121,25 @@ export function layersToNetwork(layerSizes) {
       role = Role.OUTPUT;
     }
 
-    const activation = role === Role.HIDDEN ? Activation.SIREN : Activation.SIGMOID;
+    const activation =
+      role === Role.HIDDEN ? hiddenActivation : outputActivation;
+
     const incomingCount = previousLayer.length;
 
     let weightScale = 0;
     if (incomingCount > 0) {
-      weightScale =
-        role === Role.HIDDEN
-          ? Math.sqrt(6 / incomingCount)
-          : Math.sqrt(3 / incomingCount);
+      if (role === Role.HIDDEN) {
+        if (isSiren) {
+          weightScale =
+            layerIndex === 1
+              ? 1 / incomingCount
+              : Math.sqrt(6 / (5 * incomingCount));
+        } else {
+          weightScale = Math.sqrt(6 / incomingCount);
+        }
+      } else {
+        weightScale = Math.sqrt(3 / incomingCount);
+      }
     }
 
     for (
@@ -145,90 +156,87 @@ export function layersToNetwork(layerSizes) {
 
       const bias = 0;
       const neuron = new Neuron(connections, bias, role, activation);
-
-      neurons.push(neuron);
       currentLayer.push(neuron);
     }
 
+    layers.push(currentLayer);
     previousLayer = currentLayer;
   }
 
-  return new NeuralNetwork(neurons);
-}
+  return new NeuralNetwork(layers);
+}   
 
 export class NeuralNetwork {
-  constructor(neurons) {
-    this.neurons = neurons;
+  constructor(layers) {
+    this.layers = layers;
   }
 
   process(inputs) {
     this.reset();
 
-    let i = 0;
-    for (let neuron of this.neurons) {
-      if (neuron.role == Role.INPUT) {
-        neuron.output = inputs[i];
-        i++;
-      }
-    }
+    const inputLayer = this.layers[0];
+    const outputLayer = this.layers[this.layers.length - 1];
 
-    let outputs = [];
-    for (const neuron of this.neurons) {
-      if (neuron.role == Role.OUTPUT) {
-        outputs.push(neuron.getOutput());
-      }
+    for (let i = 0; i < inputLayer.length; i++) {
+      const inputNeuron = inputLayer[i]
+      const input = inputs[i]
+      inputNeuron.output = input;
+    }
+    
+    let outputs = []
+    for (const outputNeuron of outputLayer) {
+      outputs.push(outputNeuron.getOutput())
     }
 
     return outputs;
   }
 
   reset() {
-    for (let neuron of this.neurons) {
-      neuron.output = null;
-      neuron.sum = 0;
-      neuron.gradient = 0;
+    for (const layer of this.layers) {
+      for (const neuron of layer) {
+        neuron.output = null;
+        neuron.sum = 0;
+        neuron.gradient = 0;
+      }
     }
   }
 
   train(inputs, expected_outputs, strength) {
     let network_outputs = this.process(inputs);
 
-    let output_i = 0;
-    for (let i = 0; i < this.neurons.length; i++) {
-      let neuron = this.neurons[i];
-      if (neuron.role == Role.INPUT) continue;
-      if (neuron.role == Role.HIDDEN) continue;
+    const inputLayer = this.layers[0];
+    const middleLayers = this.layers.slice(1, -1)
+    const outputLayer = this.layers[this.layers.length - 1];
+    const propegationLayers = middleLayers.concat(outputLayer)
 
-      let error = expected_outputs[output_i] - network_outputs[output_i];
-      neuron.gradient = error * neuron.derivative(neuron.sum);
-      output_i++;
+    for (let i = 0; i < outputLayer.length; i++) { // Calculate output gradients
+      const neuron = outputLayer[i]
+      let error = expected_outputs[i] - network_outputs[i];
+      neuron.gradient = error
     }
 
-    for (let i = this.neurons.length - 1; i >= 0; i--) {
-      let neuron = this.neurons[i];
-      if (neuron.role == Role.INPUT) break;
-      if (neuron.role == Role.HIDDEN) {
+    for (let i = propegationLayers.length - 1; i >= 0; i--) { // Calculate other neuron gradients
+      const layer = propegationLayers[i]
+      for (let j = 0; j < layer.length; j++) {
+        const neuron = layer[j]
         neuron.gradient *= neuron.derivative(neuron.sum);
-      }
-
-      for (let j = 0; j < neuron.connections.length; j++) {
-        let connection = neuron.connections[j];
-        if (connection.source.role == Role.INPUT) continue;
-        connection.source.gradient += connection.weight * neuron.gradient;
+        for (let k = 0; k < neuron.connections.length; k++) {
+          const connection = neuron.connections[k]
+          connection.source.gradient += connection.weight * neuron.gradient
+        }
       }
     }
 
-    for (let i = 0; i < this.neurons.length; i++) {
-      let neuron = this.neurons[i];
-      if (neuron.role == Role.INPUT) continue;
-
-      for (let j = 0; j < neuron.connections.length; j++) {
-        let connection = neuron.connections[j];
-        connection.weight +=
-          neuron.gradient * strength * connection.source.output;
+    for (let i = 0; i < propegationLayers.length; i++) { // Adjust network
+      const layer = propegationLayers[i]
+      for (let j = 0; j < layer.length; j++) {
+        const neuron = layer[j]
+        for (let k = 0; k < neuron.connections.length; k++) {
+          const connection = neuron.connections[k]
+          connection.weight += neuron.gradient * connection.source.output * strength;
+        }
+        neuron.bias += neuron.gradient * strength;
       }
-
-      neuron.bias += neuron.gradient * strength;
     }
   }
 }
