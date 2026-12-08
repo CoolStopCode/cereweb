@@ -157,10 +157,22 @@
 
       <button id="generateBtn">Generate Full Image</button>
       <button id="exportPngBtn">Export Output PNG</button>
+      <button id="downloadBrainBtn">Download Brain (.cerebrain)</button>
+      <br />
+      <label>
+        Load Brain:
+        <input type="file" id="brainLoader" accept=".cerebrain" />
+      </label>
     </fieldset>
 
     <script type="module">
-      import { layersToNetwork, Role, Activation } from "./cereweb.js";
+      import {
+        layersToNetwork,
+        brainToNetwork,
+        networkToBrain,
+        Role,
+        Activation,
+      } from "./cereweb.js";
 
       // ============================================================
       // CONFIGURATION
@@ -212,6 +224,8 @@
         stopButton: $("stopBtn"),
         generateButton: $("generateBtn"),
         exportPngButton: $("exportPngBtn"),
+        downloadBrainButton: $("downloadBrainBtn"),
+        brainLoader: $("brainLoader"),
       };
 
       const outputContext = ui.outputCanvas.getContext("2d");
@@ -708,7 +722,7 @@
       }
 
       // ============================================================
-      // PNG EXPORT
+      // LOAD & EXPORT
       // ============================================================
 
       function exportOutputPng() {
@@ -718,6 +732,59 @@
         link.href = ui.outputCanvas.toDataURL("image/png");
 
         link.click();
+      }
+
+      function downloadBrain() {
+        if (!network) {
+          updateStatus("Initialize a network before downloading");
+          return;
+        }
+
+        const blob = networkToBrain(network);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "cereweb.cerebrain";
+        link.click();
+
+        URL.revokeObjectURL(url);
+      }
+
+      async function loadBrain(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        try {
+          stopTask();
+          network = await brainToNetwork(file);
+
+          const layers = network.layers;
+          const layerSizes = layers.map((layer) => layer.length);
+          const totalParameters = layers.reduce(
+            (total, layer) =>
+              total +
+              layer.reduce(
+                (sum, neuron) =>
+                  neuron.role === Role.INPUT
+                    ? sum
+                    : sum + neuron.connections.length + 1,
+                0
+              ),
+            0
+          );
+
+          ui.networkInfo.textContent = `Layers: [${layerSizes.join(
+            " -> "
+          )}] (${totalParameters} params)`;
+
+          updateStatus(`Loaded brain: ${file.name}`, 0);
+        } catch (error) {
+          console.error(error);
+          updateStatus("Could not load brain file");
+        } finally {
+          event.target.value = "";
+        }
       }
 
       // ============================================================
@@ -737,6 +804,10 @@
       ui.generateButton.addEventListener("click", startGeneration);
 
       ui.exportPngButton.addEventListener("click", exportOutputPng);
+
+      ui.downloadBrainButton.addEventListener("click", downloadBrain);
+
+      ui.brainLoader.addEventListener("change", loadBrain);
 
       // Pause and resume the current task.
       ui.pauseButton.addEventListener("click", () => {

@@ -106,6 +106,46 @@ const activations = [
   },
 ];
 
+export async function brainToNetwork(brain) {
+  let data = await brain.text();
+
+  let data_layers = data.split('|')
+  let layers = []
+  for (let i = 0; i < data_layers.length; i++) {
+    let data_layer = data_layers[i].split('_')
+    let layer = []
+    for (let j = 0; j < data_layer.length; j += 3) {
+      let connections_data = data_layer[j + 0].split(',').filter(Boolean).map(Number) // Array of weights
+      let connections = connections_data.map(
+        (connection_data, k) => new Connection(layers[i - 1][k], connection_data)
+      )
+      let bias       = Number(data_layer[j + 1])
+      let role       = i === 0 ? Role.INPUT : i === data_layers.length - 1 ? Role.OUTPUT : Role.HIDDEN
+      let activation = Number(data_layer[j + 2])
+      let neuron = new Neuron(connections, bias, role, activation)
+      layer.push(neuron)
+    }
+    layers.push(layer)
+  }
+
+  return new NeuralNetwork(layers)
+}
+
+export function networkToBrain(network) {
+  let layers = [];
+
+  for (const layer of network.layers) {
+    let neurons = [];
+    for (const neuron of layer) {
+      let weights = neuron.connections.map(connection => connection.weight).join(',');
+      neurons.push(`${weights}_${neuron.bias}_${neuron.activation}`);
+    }
+    layers.push(neurons.join('_'));
+  }
+
+  return new Blob([layers.join('|')], { type: 'text/plain' });
+}  
+
 export function layersToNetwork(layerSizes, hiddenActivation = Activation.SIREN, outputActivation = Activation.SIGMOID) {
   const layers = [];
   let previousLayer = [];
